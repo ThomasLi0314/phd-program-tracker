@@ -19,12 +19,15 @@ import type { PlannerProgram, PlannerState } from '../types'
 import type { ReferencePool } from '../lib/useReferencePool'
 import { resolveProgram } from '../lib/referenceBridge'
 import { isLikelyRecruiting } from '../lib/recruitment'
-import { SUBMITTED_STATUSES, UNKNOWN_LABEL } from '../lib/labels'
+import { SUBMITTED_STATUSES } from '../lib/labels'
 import { isStale } from '../lib/researchField'
-import { daysUntil, formatDeadline, relativeDeadline, resolveDeadline, type ParsedDeadline } from '../lib/deadlines'
+import { daysUntil, relativeDeadline, resolveDeadline } from '../lib/deadlines'
 import { effectiveContact, findRecord, useOutreachSnapshot } from '../lib/outreachBridge'
 import { feeShort, feeWaiverOf, isFeeWaived } from '../lib/feeWaiver'
 import { facultyOccurrences } from '../lib/referenceBridge'
+import { DeadlineTimeline, type DeadlineRow, type UndatedRow } from '../components/DeadlineTimeline'
+import { ResultsChecklist } from '../components/ResultsChecklist'
+import type { PlannerApi } from '../lib/usePlanner'
 
 function Tile({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
@@ -53,22 +56,7 @@ interface AttentionItem {
   go: () => void
 }
 
-interface DeadlineRow {
-  program: PlannerProgram
-  parsed: ParsedDeadline
-  days: number
-  submitted: boolean
-}
-
-interface UndatedRow {
-  program: PlannerProgram
-  parsed: ParsedDeadline
-}
-
-/** How many upcoming deadlines the card shows before it has to be expanded. */
-const DEADLINE_PREVIEW = 8
-
-export function Dashboard({ state, pool }: { state: PlannerState; pool: ReferencePool }) {
+export function Dashboard({ state, pool, planner }: { state: PlannerState; pool: ReferencePool; planner: PlannerApi }) {
   const outreach = useOutreachSnapshot()
   // The card opens on the next few dates, because that is the glance it is for.
   // Expanded, it is the whole season: every date, then the programs with none.
@@ -118,7 +106,10 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
     const replied = contacts.filter((c) => c.record?.replyState === 'replied')
     const submitted = state.programs.filter((p) => SUBMITTED_STATUSES.includes(p.status))
     const feeUnpaid = state.programs.filter((p) => p.status === 'fee_unpaid')
-    return { likely, replied, submitted, feeUnpaid }
+    // The programs still being applied to: what "3 / 20 submitted" is out of,
+    // here, on the Deadlines card and in the results checklist alike.
+    const active = state.programs.filter((p) => p.interest !== 'drop' && p.status !== 'withdrawn')
+    return { likely, replied, submitted, feeUnpaid, active }
   }, [state, contacts])
 
   const attention = useMemo(() => {
@@ -158,10 +149,14 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
       })
     }
 
+    // A program I withdrew from or dropped has no deadline to chase.
+    const chasing = (d: DeadlineRow) =>
+      !d.submitted && d.program.status !== 'fee_unpaid' && d.program.status !== 'withdrawn' && d.program.interest !== 'drop'
+
     // 1. A deadline that has passed while the application is unsent is the most
     //    expensive thing on this page to not notice.
     for (const d of deadlines.overdue) {
-      if (d.submitted || d.program.status === 'fee_unpaid') continue
+      if (!chasing(d)) continue
       items.push({
         id: `overdue/${d.program.id}`,
         severity: 'urgent',
@@ -173,7 +168,7 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
 
     // 2. Closing soon and not sent.
     for (const d of deadlines.upcoming) {
-      if (d.submitted || d.program.status === 'fee_unpaid' || d.days > 30) continue
+      if (!chasing(d) || d.days > 30) continue
       items.push({
         id: `soon/${d.program.id}`,
         severity: d.days <= 14 ? 'urgent' : 'soon',
@@ -296,52 +291,6 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
 
   const empty = state.programs.length === 0 && state.faculty.length === 0
 
-  const deadlineRow = (d: DeadlineRow, tone: string) => (
-    <li key={d.program.id} className="flex items-baseline justify-between gap-3 py-0.5">
-      <button
-        onClick={() => navigate(`/planner/programs/${d.program.id}`)}
-        className="min-w-0 truncate text-left text-[12.5px] text-slate-700 hover:text-indigo-700 hover:underline"
-      >
-        {d.program.university}
-        <span className="text-slate-400"> — {d.program.programName}</span>
-      </button>
-      <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
-        <span className={`text-[11px] font-medium ${tone}`}>{relativeDeadline(d.parsed.iso!)}</span>
-        <span className="text-[12px] text-slate-600" title={d.parsed.raw}>
-          {formatDeadline(d.parsed.iso!)}
-          {d.parsed.yearInferred && <span className="text-amber-600" title="The page gave no year — inferred as the next occurrence."> *</span>}
-        </span>
-      </span>
-    </li>
-  )
-
-  // Programs with no date still belong in the full list — named, under what they
-  // are, rather than slotted into the date order as if they had a position in it.
-  const undatedGroup = (label: string, rows: UndatedRow[]) =>
-    rows.length > 0 && (
-      <>
-        <div className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
-        <ul>
-          {rows.map((o) => (
-            <li key={o.program.id} className="py-0.5">
-              <button
-                onClick={() => navigate(`/planner/programs/${o.program.id}`)}
-                title={o.parsed.raw || undefined}
-                className="block max-w-full truncate text-left text-[12.5px] text-slate-700 hover:text-indigo-700 hover:underline"
-              >
-                {o.program.university}
-                <span className="text-slate-400"> — {o.program.programName}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </>
-    )
-
-  const furtherOut = Math.max(0, deadlines.upcoming.length - DEADLINE_PREVIEW)
-  const undatedCount = deadlines.rolling.length + deadlines.paused.length + deadlines.unknown.length
-  const canExpandDeadlines = furtherOut + undatedCount > 0
-
   return (
     <main className="h-full flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-5 py-4">
@@ -372,82 +321,13 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
               <Tile label="Replied" value={stats.replied.length} hint="from Gmail" />
               <Tile
                 label="Submitted"
-                value={`${stats.submitted.length} / ${state.programs.length}`}
+                value={`${stats.submitted.length} / ${stats.active.length}`}
                 hint={stats.feeUnpaid.length ? `+ ${stats.feeUnpaid.length} with the fee unpaid` : undefined}
               />
             </div>
 
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
-              <section className="rounded-lg border border-slate-200 bg-white p-3.5">
-                <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                  <h2 className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    Deadlines
-                  </h2>
-                  {canExpandDeadlines && (
-                    <button
-                      onClick={() => setAllDeadlines((v) => !v)}
-                      aria-expanded={allDeadlines}
-                      className="text-[11px] text-indigo-600 hover:underline"
-                    >
-                      {allDeadlines ? 'Show fewer' : `Show all ${state.programs.length}`}
-                    </button>
-                  )}
-                </div>
-
-                {deadlines.overdue.length === 0 && deadlines.upcoming.length === 0 ? (
-                  <p className="text-[12px] text-slate-400">
-                    No program has a usable date yet — they stay {UNKNOWN_LABEL} until you fill one in.
-                  </p>
-                ) : (
-                  <>
-                    {deadlines.overdue.length > 0 && (
-                      <>
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-rose-500">
-                          Passed
-                        </div>
-                        <ul className="mb-2">{deadlines.overdue.map((d) => deadlineRow(d, 'text-rose-600'))}</ul>
-                      </>
-                    )}
-                    <ul>
-                      {(allDeadlines ? deadlines.upcoming : deadlines.upcoming.slice(0, DEADLINE_PREVIEW)).map((d) =>
-                        deadlineRow(d, d.days <= 14 ? 'text-rose-600' : d.days <= 30 ? 'text-amber-600' : 'text-slate-400'),
-                      )}
-                    </ul>
-                    {!allDeadlines && furtherOut > 0 && (
-                      <button
-                        onClick={() => setAllDeadlines(true)}
-                        className="mt-1 text-[10.5px] text-slate-400 hover:text-indigo-700 hover:underline"
-                      >
-                        + {furtherOut} further out
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {/* Things that genuinely have no date, kept out of the ordered list:
-                    a count at a glance, the programs themselves once expanded. */}
-                {undatedCount > 0 &&
-                  (allDeadlines ? (
-                    <div className="mt-2 border-t border-slate-100">
-                      {undatedGroup('Rolling', deadlines.rolling)}
-                      {undatedGroup('Paused', deadlines.paused)}
-                      {undatedGroup('No usable date', deadlines.unknown)}
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setAllDeadlines(true)}
-                      className="mt-2 block w-full border-t border-slate-100 pt-1.5 text-left text-[10.5px] leading-relaxed text-slate-400 hover:text-indigo-700"
-                    >
-                      {[
-                        deadlines.rolling.length > 0 && `${deadlines.rolling.length} rolling`,
-                        deadlines.paused.length > 0 && `${deadlines.paused.length} paused`,
-                        deadlines.unknown.length > 0 && `${deadlines.unknown.length} with no usable date`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </button>
-                  ))}
-              </section>
+              <DeadlineTimeline sets={deadlines} expanded={allDeadlines} onToggle={setAllDeadlines} />
 
               <section className="rounded-lg border border-slate-200 bg-white p-3.5">
                 <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
@@ -476,6 +356,8 @@ export function Dashboard({ state, pool }: { state: PlannerState; pool: Referenc
                 )}
               </section>
             </div>
+
+            <ResultsChecklist state={state} pool={pool} planner={planner} />
 
             <section className="mt-3 rounded-lg border border-slate-200 bg-white p-3.5">
               <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">

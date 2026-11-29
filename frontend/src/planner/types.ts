@@ -22,8 +22,20 @@ export type ApplicationStatus =
   | 'submitted'
   | 'interview'
   | 'offer'
+  | 'waitlisted'
   | 'rejected'
   | 'withdrawn'
+
+/**
+ * The days an application reached each stage after it went out (YYYY-MM-DD).
+ * Stamped as the status changes (lib/milestones), and editable.
+ */
+export interface Milestones {
+  submitted?: string
+  interview?: string
+  /** the day the offer, waitlist or rejection came */
+  decision?: string
+}
 
 export type ContactStatus =
   | 'not_contacted'
@@ -365,6 +377,9 @@ export interface PlannerProgram {
   sopStatus?: SopStatus
   /** The core curriculum, once I've had a page summarised and kept the result. */
   curriculum?: Curriculum | null
+  /** When it was submitted, interviewed and decided. Absent on plans saved
+   *  before these were kept, and for programs not yet submitted. */
+  milestones?: Milestones
   createdAt: string
   updatedAt: string
   lastResearchedAt: string | null

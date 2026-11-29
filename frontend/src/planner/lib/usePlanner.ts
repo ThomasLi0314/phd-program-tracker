@@ -14,6 +14,7 @@ import type {
   Recommender,
 } from '../types'
 import { lettersOf } from './letters'
+import { stampMilestones } from './milestones'
 import { localPlannerStorage, newId, PLANNER_KEY, type PlannerStorage } from './storage'
 import {
   customFaculty,
@@ -160,7 +161,13 @@ export function usePlanner(storage: PlannerStorage = localPlannerStorage): Plann
     (id: string, patch: Partial<PlannerProgram>) =>
       update((s) => ({
         ...s,
-        programs: s.programs.map((p) => (p.id === id ? touch({ ...p, ...patch }) : p)),
+        programs: s.programs.map((p) => {
+          if (p.id !== id) return p
+          // A status change stamps the day it reached each stage; dates the
+          // patch gives itself win over the stamps.
+          const next = patch.status ? stampMilestones(p, { ...p, ...patch }) : { ...p, ...patch }
+          return touch(patch.milestones ? { ...next, milestones: { ...next.milestones, ...patch.milestones } } : next)
+        }),
       })),
     [update],
   )

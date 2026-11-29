@@ -144,7 +144,7 @@ export default function PlannerApp() {
         </nav>
 
         {section === '' ? (
-          <Dashboard state={state} pool={pool} />
+          <Dashboard state={state} pool={pool} planner={planner} />
         ) : section === 'programs' ? (
           detailId ? (
             <ProgramDetail id={detailId} state={state} pool={pool} planner={planner} />

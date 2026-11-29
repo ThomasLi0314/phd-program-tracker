@@ -42,6 +42,7 @@ export const APPLICATION_ORDER: ApplicationStatus[] = [
   'submitted',
   'interview',
   'offer',
+  'waitlisted',
   'rejected',
   'withdrawn',
 ]
@@ -55,6 +56,7 @@ export const APPLICATION_LABELS: Record<ApplicationStatus, string> = {
   submitted: 'Submitted',
   interview: 'Interview',
   offer: 'Offer',
+  waitlisted: 'Waitlisted',
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
 }
@@ -68,13 +70,17 @@ export const APPLICATION_TONES: Record<ApplicationStatus, Tone> = {
   submitted: 'emerald',
   interview: 'emerald',
   offer: 'emerald',
+  waitlisted: 'amber',
   rejected: 'rose',
   withdrawn: 'slate',
 }
 
 /** Statuses that mean the application actually went out (dashboard tile). Not
  *  fee_unpaid: until the fee is paid, the school doesn't have it. */
-export const SUBMITTED_STATUSES: ApplicationStatus[] = ['submitted', 'interview', 'offer', 'rejected']
+export const SUBMITTED_STATUSES: ApplicationStatus[] = ['submitted', 'interview', 'offer', 'waitlisted', 'rejected']
+
+/** Statuses that are the school's answer. */
+export const DECISION_STATUSES: ApplicationStatus[] = ['offer', 'waitlisted', 'rejected']
 
 export const CONTACT_ORDER: ContactStatus[] = [
   'not_contacted',

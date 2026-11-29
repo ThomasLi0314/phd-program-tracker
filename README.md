@@ -40,6 +40,16 @@ notes on each.
 program, deadlines with countdowns, the faculty you saved there, contact state
 and a research profile.
 
+The Dashboard's **Deadlines** card is a timeline, one stop per date. Each
+program due that day is marked ✓ submitted (with its result once there is one),
+◐ applied with the fee unpaid, or ○ still to do, under a count of how many are
+in. A passed deadline is red only if something on it didn't go out.
+**Application results** is the checklist from submission to decision: one row
+per program with Submitted, Letters (received of needed), Interview and
+Decision (Awaiting, Offer, Waitlisted, Rejected, Withdrawn). The counts on top
+double as filters. Tick a circle or pick a decision right in the table. The day
+each step happened is filled in for you, and you can click it to correct it.
+
 **Letter Writers** (`#/planner/letters`) — enter each recommender once (title,
 institution, email, how they know you, notes), attach them to programs, and
 track every letter: Not requested → Asked → Agreed to write → Invitation sent →
