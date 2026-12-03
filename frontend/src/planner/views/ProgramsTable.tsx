@@ -23,8 +23,12 @@ import {
   INTEREST_ORDER,
   LETTER_LABELS,
   LETTER_TONES,
+  SOP_LABELS,
+  SOP_ORDER,
+  SOP_TONES,
   TONE_CLASSES,
   UNKNOWN_LABEL,
+  sopStatusOf,
 } from '../lib/labels'
 import { letterSummary, lettersOf } from '../lib/letters'
 import { feeShort, feeWaiverOf, isFeeWaived } from '../lib/feeWaiver'
@@ -297,7 +301,8 @@ export function ProgramsTable({
   const [query, setQuery] = useState('')
   const [interestFilter, setInterestFilter] = useState<string>('')
   const [statusFilter, setStatusFilter] = useState<string>('')
-  const [sortBy, setSortBy] = useState<SortKey>('university')
+  // Soonest deadline first: the order the season is worked through.
+  const [sortBy, setSortBy] = useState<SortKey>('deadline')
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   // Stipends ride on the dataset program; rent comes from data/housing.json.
@@ -345,10 +350,13 @@ export function ProgramsTable({
         // you can actually plan around.
         const av = resolveDeadline(a.entry.admissions.deadline, a.live?.requirements.deadline).iso ?? ''
         const bv = resolveDeadline(b.entry.admissions.deadline, b.live?.requirements.deadline).iso ?? ''
-        if (!av && !bv) return 0
-        if (!av) return 1
-        if (!bv) return -1
-        return av.localeCompare(bv)
+        if (av !== bv) {
+          if (!av) return 1
+          if (!bv) return -1
+          return av.localeCompare(bv)
+        }
+        // Same day (or both undated): by university, so six programs due on
+        // Dec 1 don't come out in whatever order they were added.
       }
       return a.id.university.localeCompare(b.id.university)
     })
@@ -505,9 +513,9 @@ export function ProgramsTable({
             ))}
           </select>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} className={select}>
+            <option value="deadline">Sort: Deadline</option>
             <option value="university">Sort: University</option>
             <option value="interest">Sort: Interest</option>
-            <option value="deadline">Sort: Deadline</option>
             <option value="status">Sort: Status</option>
             <option value="faculty">Sort: Saved faculty</option>
           </select>
@@ -551,6 +559,9 @@ export function ProgramsTable({
                   <th className="px-2 py-1.5" title="Recommendation letters received · one badge per writer">
                     Letters
                   </th>
+                  <th className="px-2 py-1.5" title="Where your statement of purpose for each program stands">
+                    SOP
+                  </th>
                   <th className="px-2 py-1.5">Application</th>
                 </tr>
               </thead>
@@ -558,7 +569,7 @@ export function ProgramsTable({
               <tbody key={g.id || 'none'}>
                 {grouped && (
                   <tr className="bg-slate-100/70">
-                    <td colSpan={10} className="px-2 py-1.5">
+                    <td colSpan={11} className="px-2 py-1.5">
                       <CategoryHeader
                         name={g.name}
                         count={g.rows.length}
@@ -642,6 +653,19 @@ export function ProgramsTable({
                     </td>
                     <td className="px-2 py-2 text-[12.5px] tabular-nums">
                       <LettersCell entry={entry} writers={writers} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <StatusSelect
+                        value={sopStatusOf(entry)}
+                        options={SOP_ORDER}
+                        labels={SOP_LABELS}
+                        tones={SOP_TONES}
+                        onChange={(v) => planner.updateProgram(entry.id, { sopStatus: v })}
+                        title={
+                          'Where your statement of purpose for this program stands' +
+                          (entry.admissions.sop?.value ? ` — the program asks for: ${entry.admissions.sop.value}` : '')
+                        }
+                      />
                     </td>
                     <td className="px-2 py-2">
                       <StatusChip label={APPLICATION_LABELS[entry.status]} tone={APPLICATION_TONES[entry.status]} />
