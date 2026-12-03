@@ -2,7 +2,7 @@
 // plan lives on in a Google Sheet that keeps itself current (SheetControls),
 // and the rows shown here can go out as a recommendation-letter checklist.
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { navigate } from '../../lib/hashRoute'
 import type { Program } from '../../types'
 import type { PlannerFaculty, PlannerProgram, PlannerState, Recommender } from '../types'
@@ -26,6 +26,7 @@ import {
   SOP_LABELS,
   SOP_ORDER,
   SOP_TONES,
+  SUBMITTED_STATUSES,
   TONE_CLASSES,
   UNKNOWN_LABEL,
   sopStatusOf,
@@ -40,6 +41,26 @@ import { SheetControls } from '../components/SheetControls'
 import { programLabel } from '../lib/exportRows'
 
 type SortKey = 'university' | 'interest' | 'deadline' | 'status' | 'faculty'
+
+/**
+ * An application with nothing left to do: it went out (and may have its
+ * answer), or I withdrew. These sink below the ones still to submit, whatever
+ * the sort, so the top of the list is always the work left. "Applied, Fee
+ * Unpaid" is not done — the school doesn't have it until the fee is paid.
+ */
+const isDone = (p: PlannerProgram) => SUBMITTED_STATUSES.includes(p.status) || p.status === 'withdrawn'
+
+/** The row above the finished applications, so the sort starting over below it reads as a second list. */
+function DoneDivider({ finished }: { finished: PlannerProgram[] }) {
+  const label = finished.some((p) => p.status === 'withdrawn') ? 'Submitted or withdrawn' : 'Submitted'
+  return (
+    <tr className="border-b border-slate-200 bg-slate-50">
+      <td colSpan={11} className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        {label} · {finished.length}
+      </td>
+    </tr>
+  )
+}
 
 /**
  * The bar above each group of programs. A category is the user's own heading,
@@ -339,6 +360,8 @@ export function ProgramsTable({
 
     const interestRank = (p: PlannerProgram) => INTEREST_ORDER.indexOf(p.interest)
     out.sort((a, b) => {
+      const done = Number(isDone(a.entry)) - Number(isDone(b.entry))
+      if (done !== 0) return done
       if (sortBy === 'interest') return interestRank(a.entry) - interestRank(b.entry)
       if (sortBy === 'status')
         return APPLICATION_ORDER.indexOf(a.entry.status) - APPLICATION_ORDER.indexOf(b.entry.status)
@@ -579,7 +602,11 @@ export function ProgramsTable({
                     </td>
                   </tr>
                 )}
-                {g.rows.map(({ entry, live, id, savedFaculty, likelyRecruiting }) => (
+                {g.rows.map(({ entry, live, id, savedFaculty, likelyRecruiting }, i) => (
+                  <Fragment key={entry.id}>
+                  {i > 0 && isDone(entry) && !isDone(g.rows[i - 1].entry) && (
+                    <DoneDivider finished={g.rows.slice(i).map((r) => r.entry)} />
+                  )}
                   <tr key={entry.id} className="border-b border-slate-100 align-top last:border-0 hover:bg-slate-50/60">
                     <td className="px-2 py-2">
                       <button
@@ -671,6 +698,7 @@ export function ProgramsTable({
                       <StatusChip label={APPLICATION_LABELS[entry.status]} tone={APPLICATION_TONES[entry.status]} />
                     </td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
               ))}
